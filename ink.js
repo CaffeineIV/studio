@@ -19,8 +19,8 @@ const growth = /* glsl */ `
   // Skin under clothes sits a little inside its true place; under long hair the ears lie flat.
   vec3 tuck(vec3 mask, vec3 rest, vec3 normal) { return -normal * 0.007 * mask.z - vec3(sign(rest.x) * uTuck * max(0.0, abs(rest.x) - 0.066) * smoothstep(0.0, 0.6, -mask.y), 0.0, 0.0); }
 `;
-// Covered skin is drawn as if 3.5 cm further away, so cloth always wins over it; covered trousers 1.5 cm, so the top wins over
-// them; teeth and tongue 1 cm, so closed lips win over them.
+// Covered skin is drawn as if 4.5 cm further away, so cloth always wins over it; covered trousers 2.7 cm, so the top wins over
+// them; teeth and tongue 1.3 cm, so closed lips win over them.
 const behind = (amount) => /* glsl */ `
     { vec4 back = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - (${amount}), 1.0); gl_Position.z = back.z / back.w * gl_Position.w; }
 `;
@@ -39,7 +39,7 @@ const vert = /* glsl */ `
     if (uKind < 0.5) transformed += normalize(objectNormal) * growth(aMask, aFace) + tuck(aMask, aRest, normalize(objectNormal));
     #include <skinning_vertex>
     #include <project_vertex>
-    ${behind('(uKind < 0.5 ? 0.035 : 0.015) * aMask.z + 0.01 * uSize * step(2.5, aFace.y) * step(uKind, 0.5)')}
+    ${behind('(uKind < 0.5 ? 0.045 : 0.027) * aMask.z + 0.013 * step(2.5, aFace.y) * step(uKind, 0.5)')}
     vN = normalize(transformedNormal);
     vUv = uv;
     vRest = aRest; vMask = aMask; vFace = aFace;
@@ -221,7 +221,8 @@ const outlineVert = /* glsl */ `
     transformed += normalize(objectNormal) * (uWidth * uSize * pen * step(aFace.y, 0.5) + uBody * growth(aMask, aFace));
     if (uBody > 0.5) transformed += tuck(aMask, aRest, normalize(objectNormal));
     #include <project_vertex>
-    ${behind('(uBody > 0.5 ? 0.035 : 0.015) * aMask.z')}
+    float mouth = uBody * (1.0 - smoothstep(0.75, 1.0, length((aRest.xy - vec2(0.0, 1.486)) / vec2(0.036, 0.022)))) * step(0.05, aRest.z); // or its corners show black
+    ${behind('(uBody > 0.5 ? 0.045 : 0.027) * aMask.z + 0.012 * uSize * mouth')}
   }
 `;
 

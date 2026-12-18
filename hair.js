@@ -267,7 +267,7 @@ export class Hair {
         soft.w[i] = k < 2 || l.held ? 0 : 1; soft.hits[i] = l.fringe ? HEAD : HEAD | TORSO | FACE; // a fringe is cut above the eyes, so it may lie on the forehead
         const low = ease(this.mid[1] - 0.11, this.mid[1] - 0.18, p[1]); soft.margin[i] = (1 - low) * (0.003 + (l.row ? 0 : 0.005)) + low * 0.026 * (0.5 + 0.5 * Math.min(1, this.body.size)) + (l.braid ? 0.008 : 0); // lie on the clothes, not in them
         if (k) soft.links.push([i - 1, i, len(p, l.pts[k - 1]), 0]);
-        if (k > 1) soft.links.push([i - 2, i, len(p, l.pts[k - 2]), 14]);
+        if (k > 1) soft.links.push([i - 2, i, len(p, l.pts[k - 2]), l.braid ? 3 : 8]);
         if (l.prev && k > 2) soft.links.push([l.prev.first + k, i, len(p, l.prev.pts[k]), 25 + 60 * t]); // looser towards the ends
         i++;
       });
@@ -349,11 +349,11 @@ export class Hair {
   step(wind) {
     if (!this.soft) return;
     this.#targets();
-    const { pos, vel } = this.soft, air = [0, 0, 0], k0 = this.style.air / 60;
+    const { pos, vel } = this.soft, air = [0, 0, 0], k0 = this.style.air / 60, calm = Math.min(1, 0.3 + 0.2 * wind.speed || 0.3); // light air barely moves hair
     for (const l of this.locks) {
       const own = 0.8 + 0.4 * rand(l.seed + 9); // no two sections catch the air alike
       for (let k = 2; k < l.n; k++) {
-        const o = (l.first + k) * 3, f = k0 * own * (0.8 + 3.4 * k / (l.n - 1)); // sheltered at the roots, free at the ends
+        const o = (l.first + k) * 3, f = k0 * own * (0.8 + 3.4 * k / (l.n - 1)) * calm; // sheltered at the roots, free at the ends
         wind.at(pos[o], pos[o + 1], pos[o + 2], air);
         vel[o] += (air[0] - vel[o]) * f; vel[o + 1] += (air[1] - vel[o + 1]) * f; vel[o + 2] += (air[2] - vel[o + 2]) * f;
       }

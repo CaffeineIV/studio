@@ -36,6 +36,8 @@ scene.add(shadow);
 inkUniforms.uLightDir.value.set(-0.62, 0.55, 0.62).normalize();
 const state = { body: null, pieces: [], hair: null, outfit: 'gown', hairstyle: 'long', size: 1, curl: 0, motion: 'stand', wind: new Wind(), colour: new THREE.Color(), rate: 14, t: 0, since: 0, pace: 0, ms: 0 };
 
+const put = {}; // sets a slider from code: put.age(40)
+
 /* ---------- dressing ---------- */
 function drop(m) { scene.remove(m, m.userData.outline); m.geometry.dispose(); m.material.dispose(); m.userData.outline.material.dispose(); }
 const still = () => { state.body.updateColliders(); state.body.updateColliders(); }; // twice: nothing is moving
@@ -52,6 +54,7 @@ function setHair(name = state.hairstyle) {
   state.hair = new Hair(name, state.body, () => makeInkMaterial({ kind: 2 }), state);
   const u = inkUniforms, st = state.hair.style; u.uScalp.value = st.cap ? 1 : 0; u.uCap.value = st.cap; u.uComb.value.fromArray(state.hair.comb); u.uCombBack.value = st.comb === 'tie' ? 1 : st.comb === 'ties' ? 2 : 0; u.uTuck.value = st.tuck || 0;
   if (state.hair.mesh) { scene.add(state.hair.mesh); outline(state.hair.mesh, 0.0024); }
+  put.size?.(state.size);
 }
 
 /** While a slider moves: bend clothes and hair along with the body. On release they are cut afresh. */
@@ -142,13 +145,13 @@ const percent = (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`;
 let hairPicked = false;
 function person(change) { body.person(change); follow(); numbers(); look(); }
 const live = (change) => soon(Object.keys(change)[0], () => person(change));
-const put = {
+Object.assign(put, {
   age: slider('sliders', 'Age', 3, 90, 1, 25, (v) => `${v} years`, (age) => { live({ age }); put.rate(Math.round((breaths(age)[0] + breaths(age)[1]) / 2)); state.rate = Number($('usual').dataset.mid); }, refit),
   cm: slider('sliders', 'Height', 80, 205, 1, 163, (v) => `${v} cm`, (cm) => live({ cm }), refit),
   kg: slider('sliders', 'Weight', 30, 140, 0.5, 60, (v) => `${Math.round(v)} kg`, (kg) => live({ kg }), refit),
   muscle: slider('sliders', 'Muscle', -1, 1, 0.01, 0, percent, (v) => soon('muscle', () => { body.values.muscle = v; person({}); }), refit),
   rate: slider('sliders', 'Breathing', 0, 60, 1, 16, (v) => `${v} / min`, (v) => { state.rate = v; numbers(); }),
-};
+});
 for (const n of Object.keys(FEATURES)) {
   const one = SHAPES.includes(n);
   put[n] = slider(one ? 'heads' : 'features', LABELS[n], one ? 0 : -1, 1, 0.01, 0, percent, (v) => soon(n, () => { body.set(n, v); follow(); }), () => setHair());
@@ -159,13 +162,13 @@ function wear({ v, thick, iris }) { // put on a whole face at once
 }
 fill('face', FACES, 'plain', (n) => wear(face(n)));
 $('newface').addEventListener('click', () => { $('face').value = ''; wear(randomFace()); });
-put.size = slider('cut', 'Length', 0.4, 2, 0.05, 1, () => (state.hair?.cm ? `${Math.round(state.hair.cm)} cm` : ''), (v) => soon('size', () => { state.size = v; setHair(); put.size(v); }));
+put.size = slider('cut', 'Length', 0.4, 2, 0.05, 1, () => (state.hair?.cm ? `${Math.round(state.hair.cm)} cm` : state.hair?.style.cap ? `${(state.hair.style.cap * 1000).toFixed(0)} mm` : ''), (v) => soon('size', () => { state.size = v; setHair(); }));
 slider('cut', 'Extra curl', 0, 1, 0.05, 0, percent, (v) => soon('curl', () => { state.curl = v; setHair(); }));
 slider('air', 'Wind', 0, 10, 0.1, 1, (v) => `${v} m/s`, (v) => { state.wind.speed = v; });
 slider('air', 'Blows from', -180, 180, 5, -60, (v) => (Math.abs(v) < 23 ? 'front' : Math.abs(v) > 157 ? 'behind' : v < 0 ? 'patient\'s right' : 'patient\'s left'), (v) => { state.wind.from = v; });
 for (const b of document.querySelectorAll('input[name=sex]')) b.addEventListener('change', () => {
   person({ sex: b.value });
-  if (!hairPicked) { state.hairstyle = $('hairstyle').value = b.value === 'm' ? 'short' : 'long'; }
+  if (!hairPicked) { state.hairstyle = $('hairstyle').value = b.value === 'm' ? 'short' : 'long'; state.size = 1; }
   refit();
 });
 
@@ -190,10 +193,10 @@ function look() {
 }
 fill('expression', MOODS, 'calm', (m) => { body.mood = m; });
 fill('outfit', OUTFITS, state.outfit, setOutfit);
-fill('hairstyle', STYLES, state.hairstyle, (n) => { hairPicked = true; state.size = 1; setHair(n); put.size(1); });
+fill('hairstyle', STYLES, state.hairstyle, (n) => { hairPicked = true; state.size = 1; setHair(n); });
 fill('beard', BEARDS, 'none', look);
 person({}); put.rate(16); state.rate = 16;
-setOutfit(); const t2 = performance.now(); setHair(); put.size(1);
+setOutfit(); const t2 = performance.now(); setHair();
 state.build = [t1 - t0, t2 - t1, performance.now() - t2].map(Math.round);
 
 function resize() {

@@ -265,8 +265,8 @@ export class Body {
   /** Aim for the pose at time t and glide towards it, so switching movement never yanks the clothes. */
   pose(t, motion) {
     const g = {}, at = (n) => (g[n] ||= [0, 0, 0]); let yaw = 0, lift = 0;
-    const hip = this.prims.find((p) => p.tag === 'pelvis'), wide = Math.min(0.3, Math.max(0, hip.b[0] + hip.rb - 0.17 * this.size) * 2.5);
-    at('upperarm_l')[2] = wide - 0.5; at('upperarm_r')[2] = 0.5 - wide; // wide hips hold the arms further out
+    const hip = this.prims.find((p) => p.tag === 'pelvis'), wide = Math.min(0.3, Math.max(0, hip.b[0] + hip.rb - 0.17 * this.size) * 2.5) + Math.max(0, 0.8 - this.size) * 0.4;
+    at('upperarm_l')[2] = wide - 0.5; at('upperarm_r')[2] = 0.5 - wide; // wide hips hold the arms further out, and small children do so anyway
     at('lowerarm_l')[0] = at('lowerarm_r')[0] = 0.42;
     at('thigh_l')[2] = -0.06; at('thigh_r')[2] = 0.06; at('foot_l')[2] = 0.06; at('foot_r')[2] = -0.06;
     if (motion === 'walk') {
@@ -333,7 +333,11 @@ export class Body {
   /** Mark skin under clothing, 0 to 1. It is still drawn, but a little smaller and further back, so it can never poke through. */
   cover(fn) {
     const m = this.mesh.geometry.attributes.aMask, p = this.mesh.geometry.attributes.position;
-    for (let i = 0; i < this.skinCount; i++) m.setZ(i, fn(p.getX(i), p.getY(i), p.getZ(i)));
+    const { skinIndex: who, skinWeight: w } = this.mesh.geometry.attributes, head = this.B.head;
+    for (let i = 0; i < this.skinCount; i++) {
+      let own = 0; for (let k = 0; k < 4; k++) if (who.getComponent(i, k) === head) own += w.getComponent(i, k); // never the face: a toddler's chin rests on the collar
+      m.setZ(i, own > 0.3 ? 0 : fn(p.getX(i), p.getY(i), p.getZ(i)));
+    }
     m.needsUpdate = true;
   }
 }
