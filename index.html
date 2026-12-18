@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>character lab</title>
+<link rel="stylesheet" href="lab.css">
+<script type="importmap">
+{ "imports": {
+  "three": "/node_modules/three/build/three.module.js",
+  "three/addons/": "/node_modules/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+  <div id="stage"></div>
+  <div class="grain"></div>
+  <aside class="panel">
+    <header>
+      <h1>Patient</h1>
+      <p id="source" class="muted">loading…</p>
+    </header>
+    <details open>
+      <summary>Body</summary>
+      <div class="row" role="radiogroup" aria-label="Sex">
+        <label><input type="radio" name="sex" value="f" checked> Female</label>
+        <label><input type="radio" name="sex" value="m"> Male</label>
+      </div>
+      <div id="sliders"></div>
+      <p id="usual" class="muted"></p>
+      <span class="label">Skin</span>
+      <div id="skins" class="swatches" role="group" aria-label="Skin"></div>
+    </details>
+    <details>
+      <summary>Face</summary>
+      <label class="row">Face <select id="face" aria-label="Face"></select></label>
+      <button id="newface" type="button" class="wide">Make up a new face</button>
+      <label class="row">Eyebrows <input id="thick" type="range" min="0.5" max="1.7" step="0.05" value="1" aria-label="Eyebrows"></label>
+      <label class="row">Eyes <input id="iris" type="color" value="#2b1308"></label>
+      <details><summary>Head shape</summary><div id="heads"></div></details>
+      <details><summary>Features</summary><div id="features"></div></details>
+      <label class="row">Beard <select id="beard" aria-label="Beard"></select></label>
+      <label class="row">Makeup <input id="makeup" type="checkbox"></label>
+    </details>
+    <details open>
+      <summary>Clothes</summary>
+      <label class="row">Outfit <select id="outfit" aria-label="Outfit"></select></label>
+      <label class="row">Top <input id="spot" type="color" value="#ff6f59"></label>
+      <label class="row">Trousers <input id="cloth" type="color" value="#3f5a73"></label>
+    </details>
+    <details open>
+      <summary>Hair</summary>
+      <label class="row">Style <select id="hairstyle" aria-label="Hairstyle"></select></label>
+      <div id="cut"></div>
+      <label class="row">Colour <input id="hair" type="color" value="#5a3220"></label>
+    </details>
+    <details open>
+      <summary>Movement</summary>
+      <label class="row">Mood <select id="expression" aria-label="Mood"></select></label>
+      <label class="row">Motion
+        <select id="motion" aria-label="Motion">
+          <option value="stand">Standing</option>
+          <option value="walk">Walking</option>
+          <option value="turn">Turning</option>
+        </select>
+      </label>
+      <div id="air"></div>
+    </details>
+    <details>
+      <summary>Ink</summary>
+      <label class="row">Hatching</label>
+      <input id="hatch" type="range" min="0" max="1" step="0.05" value="0.7" aria-label="Hatching">
+      <label class="row">Flicker <input id="boil" type="checkbox" checked></label>
+    </details>
+  </aside>
+  <p id="hint" class="hint">Drag the clothes or hair</p>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

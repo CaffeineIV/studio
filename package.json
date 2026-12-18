@@ -1,0 +1,1 @@
+{"name":"character-lab","private":true,"type":"module","scripts":{"dev":"node serve.mjs"},"dependencies":{"three":"^0.187.0"}}
