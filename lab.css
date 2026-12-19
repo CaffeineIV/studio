@@ -36,3 +36,4 @@ select { width: 130px; font: inherit; }
     border-width: 2.5px 0 0; box-shadow: none; }
   .hint { bottom: calc(42vh + 6px); }
 }
+[hidden] { display: none !important; }

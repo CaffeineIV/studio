@@ -17,6 +17,8 @@ export class Soft {
     this.links = [];                            // [a, b, rest, softness]
     this.drag = 2; this.friction = 0.5; this.gravity = 9.8;
     this.cand = new Int32Array(n * MAXC); this.count = new Uint8Array(n);
+    this.carry = null;                          // how far each point is moved along with the body this step (hair)
+    this.room = null; this.loose = 0; this.snug = 1;           // how far each point may stray from `target` (cloth), extra slack while it is being pulled, and how much of the leash is left (layers keep close together on a chair)
     this.grab = null;                           // { i, x, y, z }
   }
 
@@ -30,8 +32,8 @@ export class Soft {
   }
 
   step(col, wind) {
-    const { pos, prev, vel, w, nor, la, lb, lr, ls, target, pull, n } = this;
-    this.#near(col);
+    const { pos, prev, vel, w, nor, la, lb, lr, ls, target, pull, n, carry } = this;
+    this.loose = this.grab ? 0.45 : Math.max(0, this.loose - DT * 1.1); this.#near(col);
     const start = Float64Array.from(pos), lerp = new Float64Array(col.n * 8), move = new Float64Array(col.n * 8);
     for (let i = 0; i < move.length; i++) move[i] = (col.cur[i] - col.prev[i]) / SUB;
     const gi = this.grab ? this.grab.i : -1, air = this.drag, fall = this.gravity * H, wx = wind[0], wy = wind[1], wz = wind[2];
@@ -55,6 +57,7 @@ export class Soft {
           const nx = nor[o], ny = nor[o + 1], nz = nor[o + 2], a = (nx * (wx - vx) + ny * (wy - vy) + nz * (wz - vz)) * air * H;
           vx += nx * a; vy += ny * a; vz += nz * a;
         }
+        if (carry) for (let c = 0; c < 3; c++) prev[o + c] = pos[o + c] += carry[o + c] / SUB;
         const x = pos[o], y = pos[o + 1], z = pos[o + 2], k = pull[i];
         pos[o] = x + cap(vx * 0.9985) * H + (target[o] - x) * k;
         pos[o + 1] = y + cap(vy * 0.9985) * H + (target[o + 1] - y) * k;
@@ -70,8 +73,29 @@ export class Soft {
         pos[a] -= dx * f * wi; pos[a + 1] -= dy * f * wi; pos[a + 2] -= dz * f * wi;
         pos[b] += dx * f * wj; pos[b + 1] += dy * f * wj; pos[b + 2] += dz * f * wj;
       }
-      if (even) this.#collide(lerp, move, gi, col);
+      if (even && this.room) this.#leash(gi);
+      if (even) { this.#collide(lerp, move, gi, col); if (col.box && this.room) this.#seat(col.box); }
       for (let o = 0; o < n * 3; o++) vel[o] = (pos[o] - prev[o]) / H;
+    }
+  }
+
+  /** Two light passes over the threads, without adding speed: after points were moved from outside. */
+  relax() {
+    const { pos, w, la, lb, lr, tight } = this, gi = this.grab ? this.grab.i : -1;
+    for (let turn = 0; turn < 2; turn++) for (let k = 0; k < tight; k++) {
+      const i = la[k], j = lb[k], wi = i === gi ? 0 : w[i], wj = j === gi ? 0 : w[j], sum = wi + wj; if (!sum) continue;
+      const a = i * 3, b = j * 3, dx = pos[a] - pos[b], dy = pos[a + 1] - pos[b + 1], dz = pos[a + 2] - pos[b + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9; if (d < lr[k] * 1.05) continue;
+      const f = (d - lr[k]) / (d * sum); pos[a] -= dx * f * wi; pos[a + 1] -= dy * f * wi; pos[a + 2] -= dz * f * wi; pos[b] += dx * f * wj; pos[b + 1] += dy * f * wj; pos[b + 2] += dz * f * wj;
+    }
+  }
+
+  /** Cloth that was pulled, hooked or knotted always finds its way back: past its leash a point is drawn home, without gaining speed. */
+  #leash(gi) {
+    const { pos, prev, w, target, room, loose, snug, n } = this;
+    for (let i = 0, o = 0; i < n; i++, o += 3) {
+      if (w[i] === 0 || i === gi) continue;
+      const x = target[o] - pos[o], y = target[o + 1] - pos[o + 1], z = target[o + 2] - pos[o + 2], d = Math.sqrt(x * x + y * y + z * z), far = d - room[i] * snug - loose; if (far <= 0) continue;
+      const k = 0.3 * far / d; pos[o] += x * k; pos[o + 1] += y * k; pos[o + 2] += z * k; prev[o] += x * k; prev[o + 1] += y * k; prev[o + 2] += z * k;
     }
   }
 
@@ -97,8 +121,18 @@ export class Soft {
     }
   }
 
-  #collide(c, move, gi, { group, left = [1, 0, 0] }) {
-    const { pos, prev, w, cand, count, margin, friction, n, hits } = this;
+  /** The seat of a chair: a box that cloth lies on or hangs round. */
+  #seat(b) {
+    const { pos, prev, w, n } = this, m = 0.006, top = b.y + m, deep = b.y - 0.05 * b.f - m;
+    for (let i = 0, o = 0; i < n; i++, o += 3) {
+      const x = pos[o], y = pos[o + 1], z = pos[o + 2]; if (w[i] === 0 || y > top || y < deep || Math.abs(x) > b.x + m || z > b.z1 + m || z < b.z0 - m) continue;
+      const up = top - y, side = b.x + m - Math.abs(x), fore = b.z1 + m - z, aft = z - b.z0 + m, least = Math.min(up, side, fore, aft), s = Math.sign(x) || 1;
+      if (least === up) { pos[o + 1] = top; pos[o] += (prev[o] - x) * 0.4; pos[o + 2] += (prev[o + 2] - z) * 0.4; } else if (least === side) pos[o] = s * (b.x + m); else if (least === fore) pos[o + 2] = b.z1 + m; else pos[o + 2] = b.z0 - m;
+    }
+  }
+
+  #collide(c, move, gi, { group, away }) {
+    const { pos, prev, w, cand, count, margin, friction, n, hits, loose } = this;
     for (let i = 0; i < n; i++) {
       if (w[i] === 0 || i === gi) continue;
       const p = i * 3;
@@ -110,7 +144,7 @@ export class Soft {
         const deep = c[o + 3] + (c[o + 7] - c[o + 3]) * t + margin[i] - d;
         if (deep <= 0) continue;
         const nx = qx / d, ny = qy / d, nz = qz / d;
-        if (hits[i] & TRUNK && group[o / 8] & (ARM_L | ARM_R) && (nx * left[0] + ny * left[1] + nz * left[2]) * (group[o / 8] === ARM_L ? 1 : -1) > -0.2) continue;
+        if (hits[i] & TRUNK && group[o / 8] & (ARM_L | ARM_R) && (loose > 0.01 || nx * away[o / 8 * 3] + ny * away[o / 8 * 3 + 1] + nz * away[o / 8 * 3 + 2] > -0.2)) continue; // and not at all while it falls back into place
         pos[p] += nx * deep; pos[p + 1] += ny * deep; pos[p + 2] += nz * deep;
         // Friction against the moving body, limited by how hard it presses.
         let rx = pos[p] - prev[p] - move[o] - (move[o + 4] - move[o]) * t, ry = pos[p + 1] - prev[p + 1] - move[o + 1] - (move[o + 5] - move[o + 1]) * t, rz = pos[p + 2] - prev[p + 2] - move[o + 2] - (move[o + 6] - move[o + 2]) * t;

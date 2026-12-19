@@ -14,6 +14,10 @@ export const along = (xs, ys, x) => {
 export const usual = (sex, age) => ({ cm: along(CURVE.age, CURVE.cm[sex], age), bmi: along(CURVE.age, CURVE.bmi[sex], age) });
 export const breaths = (age) => (age < 1 ? [30, 53] : age < 3 ? [22, 37] : age < 6 ? [20, 28] : age < 12 ? [18, 25] : [12, 20]);
 export const grey = (age) => along([38, 55, 75, 90], [0, 0.3, 0.85, 1], age);
+/** Does a choice suit this person? `sex` and `from` (lowest age) are written in the lists themselves; without them it suits everyone. */
+export const fits = (choice, { sex, age }) => (!choice.sex || choice.sex === sex) && age >= (choice.from || 0);
+/** The same choice if it suits, or else the usual one. */
+export const suited = (list, name, who, usual) => (list[name] && fits(list[name], who) ? name : usual);
 /** BMI bands only mean something from 18 up; children are judged against their age. */
 export const band = (age, bmi) => {
   if (age >= 18) return bmi < 18.5 ? 'underweight' : bmi < 25 ? 'healthy' : bmi < 30 ? 'overweight' : 'obese';

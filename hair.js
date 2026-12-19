@@ -8,7 +8,9 @@ import { Soft } from './physics.js';
 // cap = thickness of the solid part (m), len = longest section, cut = height where it is cut (on an adult),
 // hold / tip = how firmly roots and ends keep their shape, air = how strongly wind takes them,
 // curl / turn = size of the waves and length of one turn (m), tuck = ears lie flat under the hair,
-// thin = where the scalp shows. The length slider stretches len and cut; on styles without sections, cap.
+// fade = a soft taper: [height where the hair starts to get longer, height of the change, how much that line drops towards the nape];
+// short hair always reaches down to the natural hairline, round the ear and to the nape,
+// sex / from = who it is offered to (see fits() in people.js). thin = where the scalp shows. The length slider stretches len and cut; on styles without sections, cap.
 const LOOSE = { layout: 'parted', cap: 0.007, sections: 42, tuck: 1, air: 1.25 };
 const BOB = { ...LOOSE, sections: 38, len: 0.4, cut: 1.515, hold: 0.006, tip: 0.0002, points: 10 };
 const LONG = { ...LOOSE, len: 0.68, cut: 1.25, hold: 0.004, tip: 0.00003, points: 13 };
@@ -21,19 +23,22 @@ export const STYLES = {
   none: { label: 'None', group: 'Very short', cap: 0 },
   buzz: { label: 'Buzz cut', group: 'Very short', cap: 0.0035 },
   crew: { label: 'Crew cut', group: 'Very short', cap: 0.0085 },
-  balding: { label: 'Bald on top', group: 'Very short', cap: 0.0055, thin: horseshoe },
-  receding: { label: 'Receding', group: 'Very short', cap: 0.0055, thin: temples },
+  balding: { sex: 'm', from: 20, label: 'Bald on top', group: 'Very short', cap: 0.0055, thin: horseshoe },
+  receding: { sex: 'm', from: 20, label: 'Receding', group: 'Very short', cap: 0.0055, thin: temples },
   short: { label: 'Side part', group: 'Short', ...CROP, layout: 'crop' },
   forward: { label: 'Fringe forward', group: 'Short', ...CROP, layout: 'round', fringe: 0.052, side: 0.02, sweep: 0.35, len: 0.13, blunt: 0.8, air: 0.9 },
   swept: { label: 'Combed back', group: 'Short', ...CROP, layout: 'back', comb: 'tie', ties: [[0, -0.2, -1]], len: 0.2, points: 9 },
   pixie: { label: 'Pixie', group: 'Short', ...CROP, layout: 'round', fringe: 0.036, side: -0.012, sweep: 0.9, len: 0.17, points: 8, tuck: 0.5, blunt: 0.6, air: 0.6 },
-  bowl: { label: 'Bowl cut', group: 'Short', ...CROP, layout: 'round', fringe: 0.034, side: -0.02, sweep: 0, len: 0.26, points: 9, tuck: 1, blunt: 0.84, air: 0.5 },
+  bowl: { label: 'Bowl cut', group: 'Short', ...CROP, layout: 'round', fringe: 0.034, side: -0.02, sweep: 0, len: 0.26, points: 9, drop: 0.6, tuck: 1, blunt: 0.84, air: 0.5 },
+  fadecurls: { sex: 'm', label: 'Curly fringe, fade', group: 'Fades', ...CURLS, layout: 'mop', cap: 0.013, sections: 230, len: 0.088, width: 0.018, hold: 0.026, tip: 0.009, points: 8, curl: 0.0065, turn: 0.062, tuck: 0, fade: [1.572, 0.036, 0.6], puff: 0.012, ahead: 1.1, fringe: 0.004, sharp: 0.75, drape: true },
+  texture: { sex: 'm', label: 'Textured crop, taper', group: 'Fades', ...CROP, layout: 'mop', cap: 0.011, sections: 340, len: 0.072, width: 0.0165, tip: 0.009, air: 0.6, points: 7, hold: 0.05, fade: [1.544, 0.028, 0.62], puff: 0.015, ahead: 1.3, fringe: 0.022, sharp: 0.45, mess: 0.4 },
+  blowout: { sex: 'm', label: 'Blowout taper', group: 'Fades', ...CROP, layout: 'mop', cap: 0.031, sections: 330, len: 0.1, width: 0.021, tip: 0.006, air: 0.6, points: 8, curl: 0.005, turn: 0.1, fade: [1.558, 0.036, 0.7], puff: 0.013, ahead: 0.35, fringe: 0.018, sharp: 0.5, mess: 0.15 },
   curtains: { label: 'Curtains', group: 'Medium', ...BOB, cut: 1.56, middle: true, sections: 34, points: 9 },
   bob: { label: 'Bob', group: 'Medium', ...BOB },
-  fringe: { label: 'Bob with fringe', group: 'Medium', ...BOB, bangs: true },
+  fringe: { sex: 'f', label: 'Bob with fringe', group: 'Medium', ...BOB, bangs: true },
   shoulder: { label: 'Shoulder length, wavy', group: 'Medium', ...LONG, cut: 1.42, points: 12, curl: 0.006, turn: 0.13 },
   long: { label: 'Long, straight', group: 'Long', ...LONG },
-  longfringe: { label: 'Long with fringe', group: 'Long', ...LONG, middle: true, bangs: true },
+  longfringe: { sex: 'f', label: 'Long with fringe', group: 'Long', ...LONG, middle: true, bangs: true },
   wavy: { label: 'Long, wavy', group: 'Long', ...LONG, cut: 1.3, curl: 0.009, turn: 0.13 },
   ringlets: { label: 'Long, curly', group: 'Long', ...CURLS, cap: 0.012, sections: 170, len: 0.34, width: 0.02, hold: 0.007, tip: 0.0002, points: 12, curl: 0.011, turn: 0.085, tuck: 1 },
   tail: { label: 'Ponytail', group: 'Tied up', ...TIED, ties: BACK, knot: 'tail' },
@@ -41,9 +46,9 @@ export const STYLES = {
   bun: { label: 'Low bun', group: 'Tied up', ...TIED, ties: [[0, -0.3, -1]], knot: 'bun', len: 0.036 },
   topknot: { label: 'Top knot', group: 'Tied up', ...TIED, ties: [[0, 1, -0.45]], knot: 'bun', len: 0.03 },
   braid: { label: 'Braid', group: 'Tied up', ...TIED, ties: [[0, -0.3, -1]], knot: 'braid', len: 0.42 },
-  braids: { label: 'Two braids', group: 'Tied up', ...TIED, ties: NAPE2, comb: 'ties', knot: 'braid', len: 0.36 },
-  pigtails: { label: 'Pigtails', group: 'Tied up', ...TIED, ties: SIDES2, comb: 'ties', knot: 'tail', len: 0.2, points: 9 },
-  puffs: { label: 'Two puffs', group: 'Tied up', ...TIED, ties: [[0.72, 0.75, -0.2], [-0.72, 0.75, -0.2]], comb: 'ties', knot: 'puff', len: 0.075, hold: 0.02, tip: 0.004, air: 0.5, points: 6, curl: 0.008, turn: 0.05 },
+  braids: { sex: 'f', label: 'Two braids', group: 'Tied up', ...TIED, ties: NAPE2, comb: 'ties', knot: 'braid', len: 0.36 },
+  pigtails: { sex: 'f', label: 'Pigtails', group: 'Tied up', ...TIED, ties: SIDES2, comb: 'ties', knot: 'tail', len: 0.2, points: 9 },
+  puffs: { sex: 'f', label: 'Two puffs', group: 'Tied up', ...TIED, ties: [[0.72, 0.75, -0.2], [-0.72, 0.75, -0.2]], comb: 'ties', knot: 'puff', len: 0.075, hold: 0.02, tip: 0.004, air: 0.5, points: 6, curl: 0.008, turn: 0.05 },
   shortcurls: { label: 'Short curls', group: 'Curly', ...CURLS, cap: 0.013, sections: 260, len: 0.075, hold: 0.02, tip: 0.004, points: 7, curl: 0.0075, turn: 0.05, tuck: 0 },
   curls: { label: 'Curls', group: 'Curly', ...CURLS },
   afro: { label: 'Afro', group: 'Curly', ...CURLS, cap: 0.034, sections: 300, len: 0.045, width: 0.02, hold: 0.04, tip: 0.012, air: 0.3, points: 5, curl: 0.008, turn: 0.045, tuck: 0.7, round: true },
@@ -55,11 +60,13 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** How far up a taper a point of the neutral head is: below 0 shortest, 1 and beyond full length. The same line is in `shapes` in ink.js. */
+const left = ([y0, band, slope], y, z) => (y - y0 - slope * (Math.min(z, 0.08) - 0.045) + 1.5 * Math.max(0, z - 0.08)) / band;
 
 export class Hair {
-  /** size = length slider (1 = as designed), curl = extra waves from 0 to 1. */
-  constructor(name, body, material, { size = 1, curl = 0 } = {}) {
-    const st = this.style = { ...STYLES[name] }, L = this.L = st.layout ? size : 1; this.body = body; this.locks = []; this.soft = null; this.mesh = null;
+  /** size = length slider (1 = as designed), curl = extra waves, fall = front curls over the face, both from 0 to 1. */
+  constructor(name, body, material, { size = 1, curl = 0, fall = 0 } = {}) {
+    const st = this.style = { ...STYLES[name] }, L = this.L = st.layout ? size : 1; this.body = body; this.fall = fall; this.locks = []; this.soft = null; this.mesh = null;
     if (st.layout) { st.len *= L; st.points = Math.max(st.knot === 'bun' ? 12 : 5, Math.round(st.points * Math.min(1.6, L ** 0.8) * Math.min(1, body.size) ** 0.6)); } else st.cap *= size;
     if (st.layout && curl) { st.turn = (st.turn || 0.14) * (1 - 0.45 * curl); st.curl = (st.curl || 0) + 0.011 * curl; }
     body.thin(st.thin);
@@ -75,7 +82,7 @@ export class Hair {
     this.head = []; this.scalp = [];
     for (let i = 0; i < body.skinCount; i++) if (body.base[i * 3 + 1] > 1.44) {
       if (body.ear[i] > 0.2) continue; // hair lies over the ears as if they were flat
-      const v = { p: [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], n: [N[i * 3], N[i * 3 + 1], N[i * 3 + 2]], i };
+      const v = { p: [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], n: [N[i * 3], N[i * 3 + 1], N[i * 3 + 2]], i, left: this.style.fade ? left(this.style.fade, body.base[i * 3 + 1], body.base[i * 3 + 2]) : 9 };
       this.head.push(v); if (M[i * 3] > 0.12) this.scalp.push(v);
     }
     this.cells = new Map(); for (const v of this.head) { const k = this.#cell(v.p[0], v.p[1], v.p[2]); if (!this.cells.has(k)) this.cells.set(k, []); this.cells.get(k).push(v); }
@@ -110,7 +117,7 @@ export class Hair {
     }
     if (!v) return [p, null];
     const d = dot(sub(p, v.p), v.n);
-    return [d < gap ? p.map((x, c) => x + v.n[c] * (gap - d)) : p, v.n, d];
+    return [d < gap ? p.map((x, c) => x + v.n[c] * (gap - d)) : p, v.n, d, v.left];
   }
   /** Ease out any sharp corner, so no section can knot, whatever the head looks like. */
   #relax(pts, limit = 0.82) { // cosine of the sharpest bend allowed, about 35 degrees
@@ -127,12 +134,14 @@ export class Hair {
 
   /** Grow one section from a root, combed along `aim`, and add it to the mass. */
   grow(root, n0, seed, o) {
-    const step = 0.006, cap = this.style.cap, gap = cap + (o.gap ?? 0.003), path = [root.map((x, c) => x + n0[c] * cap * 0.7)], g = [0, 0, 0], floor = o.cut ?? -1;
-    let dir = null, p = path[0].slice(), fell = false; // past the widest part of the head, hair only falls
+    const step = 0.006, cap = this.style.cap, full = cap + (o.gap ?? 0.003), path = [root.map((x, c) => x + n0[c] * cap * 0.7)], g = [0, 0, 0], floor = o.cut ?? -1;
+    let dir = null, gap = full, p = path[0].slice(), fell = false; // past the widest part of the head, hair only falls
     const zone = (this.body.top - this.eye) / 0.125, wide = 0.058 * zone, front = this.mid[2] + 0.04 * zone;
     for (let l = 0; l < o.len && p[1] > floor; l += step) {
       if (!o.fringe && p[1] < this.brow + 0.012 && p[1] > this.eye - 0.09 * zone && Math.abs(p[0]) < wide && p[2] > front) break; // never over the eyes or mouth
-      const [, n, off] = this.#clear(p, -1), over = !fell && n && off < 0.05;
+      const [, n, off, hair] = this.#clear(p, -1), over = !fell && n && off < 0.05;
+      if (!o.fringe && n && (hair < 1.3 || (this.style.fade && p[2] > this.mid[2] + 0.045 * zone && p[1] < this.brow + 0.034 * this.body.size))) break; // the mass thins out towards a fade and ends above it
+      if (n) gap = full * (o.fringe ? 1 - (o.lie || 0) * ease(0.05, 0.02, (p[1] - this.brow) / this.body.size) : ease(0, 2, hair));
       if (o.fall && p[1] < this.mid[1] + 0.03) fell = true;
       let w = over || !o.fall ? o.aim.slice() : [o.aim[0] * 0.1, -1, o.aim[2] * 0.1 - 0.04], d = 1;
       if (o.warp) w = w.map((x, c) => x + o.warp[c] * (l / o.len));
@@ -146,8 +155,9 @@ export class Hair {
       dir = norm(dir.map((x, c) => x * 0.76 + w[c] * 0.24));
       p = p.map((x, c) => x + dir[c] * step);
       if (over) p = this.#clear(p, Math.min(gap, cap * 0.7 + 0.001 + l * 0.2))[0];
-      else if (n && off < gap && p[1] > this.mid[1] - 0.09) { const m = Math.max(0.3, Math.hypot(n[0], n[2])), s = Math.min(0.004, gap - off) / m; p = [p[0] + n[0] * s, p[1], p[2] + n[2] * s]; }
-      else if ((d = this.around(...p)) < gap) { // push outwards; only shoulders may also push up
+      if (over && this.style.fade) { /* keep the outline close to the head */ const [, m, high] = this.#clear(p, -1); if (m && high > gap) p = p.map((x, c) => x - m[c] * (high - gap) * 0.35 * (1 - (this.style.mess || 0) * ease(1.5, 3, hair) * 2)); }
+      if (!over && n && off < gap && p[1] > this.mid[1] - 0.09) { const m = Math.max(0.3, Math.hypot(n[0], n[2])), s = Math.min(0.004, gap - off) / m; p = [p[0] + n[0] * s, p[1], p[2] + n[2] * s]; }
+      else if (!over && (d = this.around(...p)) < gap) { // push outwards; only shoulders may also push up
         gradient(this.around, ...p, g); if (g[1] < 0.4) { const m = Math.hypot(g[0], g[2]) || 1; g[0] /= m; g[1] = 0; g[2] /= m; }
         p = p.map((x, c) => x + g[c] * Math.min(0.004, gap - d));
       }
@@ -160,8 +170,8 @@ export class Hair {
       const u = i / (count - 1) * (path.length - 1), a = Math.min(path.length - 2, Math.floor(u)), f = u - a;
       pts.push(path[a].map((x, k) => x + (path[a + 1][k] - x) * f));
     }
-    this.#relax(pts);
-    this.locks.push({ pts, out: n0.slice(), seed, row: o.row, width: o.width, sharp: o.sharp ?? 0.6, max: o.max ?? 0.052, braid: o.braid, fringe: o.fringe });
+    this.#relax(pts, this.style.fade ? 0.91 : 0.82);
+    this.locks.push({ pts, out: n0.slice(), seed, row: o.row, width: o.width, sharp: o.sharp ?? 0.6, max: o.max ?? 0.052, braid: o.braid, fringe: o.fringe && !o.veil });
   }
 
   /* ---------- styles ---------- */
@@ -190,7 +200,7 @@ export class Hair {
       const r = 0.012 + 0.02 * front, at = this.onTop(mid[0] + Math.sin(a) * r, mid[2] + Math.cos(a) * r), side = ease(0.2, 0.9, Math.abs(Math.sin(a)));
       const low = this.eye + (st.fringe * front + (1 - front) * (st.side * side - 0.045 * (1 - side))) * f;
       this.grow(at.p, at.n, seed, {
-        aim: [Math.sin(a) - st.sweep * front * 0.35, 0, Math.cos(a)], warp: [-st.sweep * front, 0, 0], lift: 0.22, gap: under ? 0.001 : 0.005 + 0.003 * rand(seed), row: under,
+        aim: [Math.sin(a) - st.sweep * front * 0.35, -(st.drop || 0), Math.cos(a)], warp: [-st.sweep * front, 0, 0], lift: 0.22, gap: under ? 0.001 : 0.005 + 0.003 * rand(seed), row: under,
         len: st.len * f, cut: low + (1 - this.L) * 0.04 * (1 - front) + (st.sweep ? 0.012 : 0.002) * rand(seed + 2), sharp: st.blunt, max: 0.04, fringe: front > 0.3,
       });
     }
@@ -246,8 +256,26 @@ export class Hair {
         if (v.p[1] < this.brow && v.p[2] > this.mid[2] + 0.03) continue;
         this.locks.push({ pts: [...Array(st.points).keys()].map((k) => v.p.map((x, c) => x + v.n[c] * st.cap * 0.75 + d[c] * len * k / (st.points - 1))), out: norm([d[1], d[2], d[0]]), seed: i, width: st.width, sharp: 0.85 }); continue;
       }
+      if (brow > 0.15 && rand(i + 5) < this.fall) { // falls forward over the forehead and face; one eye stays in view
+        this.grow(v.p, v.n, i, { aim: [away[0] * 5 + 0.5 * (rand(i + 7) - 0.5), -0.3, 1], fall: true, fringe: true, veil: true, lift: 0.7, gap: 0.004 + 0.012 * rand(i + 3), len: (st.len + 0.045 * this.fall * (st.len < 0.1)) * f * (0.75 + 0.25 * rand(i + 1)), cut: this.eye + (0.03 - this.fall * (v.p[0] > 0.012 ? 0.015 : 0.04 + 0.05 * rand(i + 6))) * this.body.size, width: st.width * (0.8 + 0.45 * rand(i + 4)), sharp: 0.8 }); continue;
+      }
       const aim = [away[0] * 8 + sideways + rand(i + 7) - 0.5, -0.35 + 0.75 * brow, (away[2] * 8 - 0.1) * (1 - brow) - 0.9 * brow + (rand(i + 8) - 0.5) * (1 - brow)];
       this.grow(v.p, v.n, i, { aim, fall: true, lift: 0.75, gap: 0.004 + 0.01 * rand(i + 3), len: st.len * f * (0.75 + 0.25 * rand(i + 1)) * (1 - (st.len > 0.2 ? 0 : 0.45 * brow)), width: st.width * (0.8 + 0.45 * rand(i + 4)), sharp: 0.8 });
+    }
+  }
+  mop() { // loose on top, swept away from the crown and forwards; the fade stays clear
+    const st = this.style, f = 0.45 + 0.55 * Math.min(1, this.body.size), N = st.sections; if (st.curl) st.curl *= f ** 1.5;
+    for (let i = 0; i < N; i++) {
+      const h = 1 - 1.5 * (i + 0.5) / N, a = i * 2.39996, r = Math.sqrt(1 - h * h), d = [r * Math.sin(a), h, r * Math.cos(a)];
+      const near = this.scalp.map((v) => [1 - dot(norm(sub(v.p, this.mid)), d) + 1e-4, v]).sort((x, y) => x[0] - y[0]).slice(0, 3); if (near[0][0] > 0.02) continue;
+      const sum = near.reduce((s, e) => s + 1 / e[0], 0), mix = (get) => near.reduce((s, e) => s + get(e[1]) / e[0] / sum, 0), hair = mix((v) => v.left); if (hair < 1.4) continue;
+      const p = [0, 1, 2].map((c) => mix((v) => v.p[c])), n = norm([0, 1, 2].map((c) => mix((v) => v.n[c])));
+      const away = [p[0] - this.crown[0], 0, p[2] - this.crown[2]], out = away.map((x) => x / Math.max(0.035, Math.hypot(...away))), front = ease(-0.1, 0.65, d[2]) * ease(0.85, 0.5, Math.abs(d[0])), top = ease(0, 0.6, h), full = ease(1.2, 3, hair);
+      this.grow(p, n, i, {
+        aim: [out[0] * (1 - 0.3 * front) + (0.7 + (st.mess || 0)) * (rand(i + 7) - 0.5), -0.6 * (1 - top) - 0.5 * front, out[2] + st.ahead * Math.max(front, 0.6 * top) + 0.7 * (rand(i + 8) - 0.5)],
+        lift: (0.3 + 0.3 * rand(i + 2) + (st.mess || 0) * rand(i + 9) * top) * (d[2] < -0.2 ? 0.6 : 1) * (1 - 0.6 * ease(0.85, 1, h)) * (0.2 + 0.8 * full), gap: st.puff * (0.3 + 0.7 * rand(i + 3)), len: st.len * f * (0.7 + 0.3 * rand(i + 1)) * (0.7 + 0.3 * full) * (1 + (st.drape ? 0.7 * this.fall * front : 0)), width: st.width * (0.5 + 0.5 * f) * (0.85 + 0.4 * rand(i + 4)), sharp: st.sharp,
+        fringe: front > 0.4, lie: 0.6 * (1 - this.fall), cut: front > 0.4 ? this.brow + (st.fringe + Math.max(0, Math.abs(p[0]) - 0.03) + 0.012 * rand(i + 5) - (st.drape ? 0.06 * this.fall * (p[0] > 0.012 ? 0.5 : 1) : 0)) * this.body.size : -1,
+      });
     }
   }
 
@@ -265,7 +293,7 @@ export class Hair {
         const t = k / (l.n - 1), pull = soft.pull[i] = st.hold * (1 - t) ** 3 + st.tip;
         this.lift[i] = Math.min(0.02, 9.8 / (pull * 230400)); // carry its own weight, so the style doesn't sag
         soft.w[i] = k < 2 || l.held ? 0 : 1; soft.hits[i] = l.fringe ? HEAD : HEAD | TORSO | FACE; // a fringe is cut above the eyes, so it may lie on the forehead
-        const low = ease(this.mid[1] - 0.11, this.mid[1] - 0.18, p[1]); soft.margin[i] = (1 - low) * (0.003 + (l.row ? 0 : 0.005)) + low * 0.026 * (0.5 + 0.5 * Math.min(1, this.body.size)) + (l.braid ? 0.008 : 0); // lie on the clothes, not in them
+        const low = ease(this.mid[1] - 0.11, this.mid[1] - 0.18, p[1]); soft.margin[i] = (1 - low) * (0.003 + (l.row || st.fade ? 0 : 0.005)) + low * 0.026 * (0.5 + 0.5 * Math.min(1, this.body.size)) + (l.braid ? 0.008 : 0); // lie on the clothes, not in them
         if (k) soft.links.push([i - 1, i, len(p, l.pts[k - 1]), 0]);
         if (k > 1) soft.links.push([i - 2, i, len(p, l.pts[k - 2]), l.braid ? 3 : 8]);
         if (l.prev && k > 2) soft.links.push([l.prev.first + k, i, len(p, l.prev.pts[k]), 25 + 60 * t]); // looser towards the ends
@@ -348,7 +376,14 @@ export class Hair {
 
   step(wind) {
     if (!this.soft) return;
+    const was = (this.before ||= new Float64Array(this.soft.pos.length)), T = this.soft.target; was.set(T);
     this.#targets();
+    // Hair travels with the head, fully at the roots and less towards the tips; only the rest of a sudden jerk swings it.
+    const S = (this.soft.carry ||= new Float64Array(was.length)), jerk = this.body.size * 0.1; S.fill(0);
+    for (const l of this.locks) for (let k = 2; k < l.n; k++) {
+      const o = (l.first + k) * 3, dx = T[o] - was[o], dy = T[o + 1] - was[o + 1], dz = T[o + 2] - was[o + 2], d = Math.hypot(dx, dy, dz); if (d < 1e-7) continue;
+      const c = d > jerk ? 1 : Math.min(0.97, 0.94 * Math.exp(-l.long * k / (l.n - 1) / 0.22) + 0.35 * Math.min(1, d / 0.02)); S[o] = dx * c; S[o + 1] = dy * c; S[o + 2] = dz * c; // the faster the jerk, the more it is carried along
+    }
     const { pos, vel } = this.soft, air = [0, 0, 0], k0 = this.style.air / 60, calm = Math.min(1, 0.3 + 0.2 * wind.speed || 0.3); // light air barely moves hair
     for (const l of this.locks) {
       const own = 0.8 + 0.4 * rand(l.seed + 9); // no two sections catch the air alike

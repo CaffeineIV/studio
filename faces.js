@@ -17,6 +17,27 @@ export const FACES = {
   bright: { label: 'Wide-eyed', thick: 0.9, v: { oval: 0.5, eyes: 0.9, lids: 0.6, gap: 0.5, brow: -0.6, nlong: -0.5, tip: 0.6, mouth: -0.3, ears: 0.6, chin: -0.2, european: 0.4 }, iris: 4 },
   stern: { label: 'Deep-set eyes', thick: 1.3, v: { oblong: 0.5, brow: 1, lids: -0.6, eyes: -0.4, tilt: -0.5, lips: -0.6, mouth: 0.4, bones: 0.3, nlong: 0.3, chin: 0.5 }, iris: 5 },
 };
+// Beards. len = thickness (m), long = extra length at the chin, stubble = 0 to 1, tache = moustache, jaw = grows along the jaw,
+// drop / rise = how far the cheek and neck lines are trimmed, strap = only the edge of the jaw, chin = half width of a chin beard, ring = joined to the moustache.
+const MAN = { sex: 'm', from: 18 };
+export const BEARDS = {
+  none: { label: 'Clean shaven' },
+  stubble: { ...MAN, label: 'Light stubble', stubble: 0.35 },
+  heavy: { ...MAN, label: 'Heavy stubble', stubble: 1 },
+  boxed: { ...MAN, label: 'Short, boxed', len: 0.004, tache: true, jaw: true, drop: 0.011, rise: 0.012 },
+  full: { ...MAN, label: 'Full', len: 0.008, tache: true, jaw: true },
+  long: { ...MAN, label: 'Long and full', len: 0.013, long: 0.036, tache: true, jaw: true },
+  strap: { ...MAN, label: 'Chin strap', len: 0.0035, jaw: true, strap: true, rise: 0.006 },
+  goatee: { ...MAN, label: 'Goatee', len: 0.007, long: 0.01, chin: 0.021 },
+  circle: { ...MAN, label: 'Circle beard', len: 0.005, tache: true, chin: 0.034, ring: true },
+  vandyke: { ...MAN, label: 'Moustache and goatee', len: 0.006, long: 0.012, tache: true, chin: 0.018 },
+  tache: { ...MAN, label: 'Moustache', len: 0.005, tache: true },
+  tachestubble: { ...MAN, label: 'Moustache and stubble', len: 0.005, tache: true, stubble: 0.6 },
+};
+/** A beard as the numbers the shader wants: uBeard, uJaw, uChin. */
+export const beard = (name) => { const b = BEARDS[name], on = (x) => (x ? 1 : 0); return [[b.len || 0, b.long || 0, b.stubble || 0, on(b.tache)], [on(b.jaw), b.drop || 0, b.rise || 0, on(b.strap)], [b.chin || 0, on(b.ring)]]; };
+export const MAKEUP = { sex: 'f', from: 13 };
+
 const empty = () => Object.fromEntries(Object.keys(FEATURES).map((n) => [n, 0]));
 /** A named face as { v, thick, iris }, with every slider filled in. */
 export const face = (name) => { const f = FACES[name]; return { v: { ...empty(), ...f.v }, thick: f.thick ?? 1, iris: IRIS[f.iris ?? 0] }; };

@@ -3,6 +3,7 @@
 // clothes are cut from and what cloth and hair bump into, and they follow every slider.
 import * as THREE from 'three';
 import { usual } from './people.js';
+import { Mover } from './motion.js';
 
 export const HEAD = 1, TORSO = 2, ARM_L = 4, ARM_R = 8, LEG_L = 16, LEG_R = 32, FACE = 64;
 const GROUP = { neck: HEAD, skull: HEAD, face: HEAD, jaw: HEAD, arm: ARM_L, fore: ARM_L, hand: ARM_L, fingers: ARM_L, thumb: ARM_L, thigh: LEG_L, shin: LEG_L, calf: LEG_L, foot: LEG_L };
@@ -111,7 +112,7 @@ export class Body {
     this.B = Object.fromEntries(info.bones.map((b, i) => [b.name, i]));
     this.values = { sex: 'f', age: 25, muscle: 0, ...Object.fromEntries(Object.keys(FEATURES).map((n) => [n, 0])) };
     this.fat = 0; this.cm = usual('f', 25).cm; this.kg = 0; this.sx = this.sy = 1;
-    this.breath = 0; this.mood = 'calm'; this.blinkAt = 2;
+    this.breath = 0; this.mood = { name: 'calm', now: {} }; this.blinkAt = 2; this.clock = 0;
     this.root = new THREE.Group();
     this.bones = info.bones.map((b) => Object.assign(new THREE.Bone(), { name: b.name }));
     info.bones.forEach((b, i) => (b.parent < 0 ? this.root : this.bones[b.parent]).add(this.bones[i]));
@@ -149,6 +150,15 @@ export class Body {
       for (let i = 0; i < m.at.length; i++) for (let c = 0; c < 3; c++) d[m.at[i] * 3 + c] = m.by[i * 3 + c] * m.scale;
       const a = new THREE.BufferAttribute(d, 3); a.name = name; return a;
     });
+    // The soft front of the belly, free to lag behind the trunk: one shape for each direction.
+    const soft = (i) => { const x = this.base[i * 3] / 0.2, y = (this.base[i * 3 + 1] - 0.965) / 0.17, r = Math.hypot(x, y); return i < 13380 ? (1 - ease(0.15, 1, r)) * ease(-0.02, 0.09, this.base[i * 3 + 2]) : 0; };
+    for (let c = 0; c < 3; c++) { const d = new Float32Array(n * 3); for (let i = 0; i < n; i++) d[i * 3 + c] = soft(i); const a = new THREE.BufferAttribute(d, 3); a.name = 'belly' + c; geo.morphAttributes.position.push(a); }
+    // The same for the lower cheeks and under the chin.
+    const jowl = (i) => { const x = Math.abs(this.base[i * 3]), y = this.base[i * 3 + 1], z = this.base[i * 3 + 2], near = (a, b, c, r) => 1 - ease(0.2, 1, Math.hypot(x - a, y - b, z - c) / r); return i < 13380 ? Math.max(near(0.046, 1.486, 0.082, 0.036), 0.8 * near(0, 1.437, 0.07, 0.04)) * (1 - ear[i]) : 0; };
+    for (let c = 0; c < 3; c++) { const d = new Float32Array(n * 3); for (let i = 0; i < n; i++) d[i * 3 + c] = jowl(i); const a = new THREE.BufferAttribute(d, 3); a.name = 'cheek' + c; geo.morphAttributes.position.push(a); }
+    const loose = (o) => ({ ...o, was: null, go: new THREE.Vector3(), off: new THREE.Vector3(), vel: new THREE.Vector3() });
+    this.belly = loose({ name: 'belly', bone: 'spine_01', hz: 2.9, most: 0.022, give: [0.5, 0.62, 0.35] }); // sideways, up and down, in and out
+    this.cheeks = loose({ name: 'cheek', bone: 'head', hz: 4.6, most: 0.003, give: [0.17, 0.26, 0.14] });
     this.mesh = new THREE.SkinnedMesh(geo, new THREE.MeshBasicMaterial());
     this.mesh.name = 'body'; this.mesh.frustumCulled = false; this.mesh.updateMorphTargets();
     this.root.add(this.mesh); this.mesh.bind(this.skeleton, new THREE.Matrix4());
@@ -156,6 +166,7 @@ export class Body {
     for (let t = 0; t < idx.length; t += 3) if (mask[idx[t] * 3] > 0.12 && mask[idx[t + 1] * 3] > 0.12 && mask[idx[t + 2] * 3] > 0.12) this.scalp.push([idx[t], idx[t + 1], idx[t + 2]]);
     const count = info.caps.reduce((s, c) => s + (c.mid ? 1 : 2), 0) + 1;
     this.colliders = { n: count, cur: new Float64Array(count * 8), prev: null, group: null };
+    this.mover = new Mover(this);
     this.person({});
   }
 
@@ -164,7 +175,7 @@ export class Body {
     const { sex, age, muscle } = this.values, i = age < 10 ? 0 : age < 25 ? 1 : 2, t = (age - AGES[i]) / (AGES[i + 1] - AGES[i]), grown = Math.min(1, Math.max(0, (age - 10) / 15));
     const out = [[sex + AGES[i], 1 - t], [sex + AGES[i + 1], t]], build = fat < 0 ? 'thin' : 'heavy';
     out.push([`${sex}10${build}`, Math.min(1, Math.abs(fat)) * (1 - grown)], [`${sex}25${build}`, Math.min(1, Math.abs(fat)) * grown], [sex + '25obese', Math.max(0, fat - 1) * (0.5 + 0.5 * grown)], [sex + '25' + (muscle < 0 ? 'soft' : 'strong'), Math.abs(muscle) * grown]);
-    for (const [n, [lo, hi]] of Object.entries(FEATURES)) { const v = this.values[n]; if (v) out.push([v < 0 ? lo : hi, Math.abs(v)]); }
+    for (const [n, [lo, hi]] of Object.entries(FEATURES)) { const v = this.values[n]; if (v) out.push([v < 0 ? lo : hi, Math.abs(v) * (n === 'forehead' && v > 0 ? 0.7 : 1)]); }
     return out.filter((m) => m[1]);
   }
 
@@ -226,7 +237,7 @@ export class Body {
       this.bones[i].position.set(J[i][0] - q[0], J[i][1] - q[1], J[i][2] - q[2]);
       this.skeleton.boneInverses[i].makeTranslation(-J[i][0], -J[i][1], -J[i][2]);
     });
-    this.refit();
+    this.refit(); this.mover.stale = true;
   }
 
   joint(name) { return this.joints[this.B[name]]; }
@@ -238,6 +249,7 @@ export class Body {
     this.info.caps.forEach((c, i) => {
       const x = this.info.capFit[i].slice();
       for (const [name, v] of mix) { const d = this.info.capMoves[name]; if (d) for (let k = 0; k < 8; k++) x[k] += d[i][k] * v; }
+      if (c.tag === 'belly') { const { x: X, y: Y, z: Z } = this.belly.off; for (const k of [0, 4]) { x[k] += X * 0.6; x[k + 1] += Y * 0.6; x[k + 2] += Z * 0.6; } } // the clothes ride on it
       const g = GROUP[c.tag] || TORSO, P = { tag: c.tag, k: c.k, group: g, bone: this.B[c.bone], a: [x[0], x[1], x[2]], ra: x[3], b: [x[4], x[5], x[6]], rb: x[7] };
       this.prims.push(P);
       if (!c.mid) this.prims.push({ ...P, group: g === ARM_L ? ARM_R : g === LEG_L ? LEG_R : g, bone: this.B[c.bone.replace(/_l$/, '_r')], a: [-x[0], x[1], x[2]], b: [-x[4], x[5], x[6]] });
@@ -247,47 +259,43 @@ export class Body {
   setBreath(v) { this.breath = v; this.#morph('breath', v); this.refit(); }
   #morph(name, v) { const m = this.mesh; m.morphTargetInfluences[m.morphTargetDictionary[name]] = v; }
 
-  /** Ease the face towards the chosen mood, with natural blinks. */
-  express(t) {
-    const m = this.mesh, d = m.morphTargetDictionary;
-    for (const e of this.info.expressions) if (e !== 'blink') m.morphTargetInfluences[d[e]] += ((e === this.mood ? 1 : 0) - m.morphTargetInfluences[d[e]]) * 0.1;
-    if (t > this.blinkAt + 0.2) this.blinkAt = t + 1.8 + 3 * Math.random();
-    const shut = m.morphTargetInfluences[d.cough] || 0;
-    this.#morph('blink', Math.max(0, 1 - Math.abs(t - this.blinkAt) / 0.1) * (1 - shut));
+  blink() { if (this.clock > this.blinkAt + 0.3 || this.clock < this.blinkAt - 0.15) this.blinkAt = this.clock; }
+
+  /** Ease the face towards the chosen mood, add what the movement wants (speech, brows), and blink now and then. */
+  express(dt) {
+    const m = this.mesh, d = m.morphTargetDictionary, P = this.mover.out, f = this.mood.now; this.clock += dt;
+    for (const e of this.info.expressions) if (e !== 'blink') { f[e] = (f[e] || 0) + ((e === this.mood.name ? 1 : 0) - (f[e] || 0)) * 0.1; m.morphTargetInfluences[d[e]] = Math.min(1, f[e] + (P[e] || 0)); }
+    const x = this.clock - this.blinkAt; if (x > 0.3) this.blinkAt = this.clock + (Math.random() < 0.12 ? 0.05 : 1.6 + 4 * Math.random()); // now and then a double blink
+    const shut = x < 0 ? 0 : x < 0.07 ? x / 0.07 : Math.max(0, 1 - (x - 0.1) / 0.17), down = Math.max(0, -(P['gaze.y'] || 0)) * 0.8; // lids close faster than they open, and follow the eyes down
+    this.#morph('blink', Math.max(Math.min(1, shut), down, Math.min(1, P.squint || 0)) * (1 - Math.min(1, (f.cough || 0) + (P.cough || 0))));
   }
 
-  /** Back to the neutral pose the clothes are cut in; pose() then lowers the arms again. */
+  /** Back to the neutral pose the clothes are cut in. Returns a function that puts the body back as it was. */
   armsOut() {
+    const was = this.bones.map((b) => b.quaternion.clone()), at = this.root.position.clone(), yaw = this.root.rotation.y;
     for (const b of this.bones) b.rotation.set(0, 0, 0);
-    this.root.position.y = -this.low * this.sy;
+    this.root.position.set(0, -this.low * this.sy, 0); this.root.rotation.y = 0;
+    return () => { this.bones.forEach((b, i) => b.quaternion.copy(was[i])); this.root.position.copy(at); this.root.rotation.y = yaw; };
   }
 
-  /** Aim for the pose at time t and glide towards it, so switching movement never yanks the clothes. */
-  pose(t, motion) {
-    const g = {}, at = (n) => (g[n] ||= [0, 0, 0]); let yaw = 0, lift = 0;
-    const hip = this.prims.find((p) => p.tag === 'pelvis'), wide = Math.min(0.3, Math.max(0, hip.b[0] + hip.rb - 0.17 * this.size) * 2.5) + Math.max(0, 0.8 - this.size) * 0.4;
-    at('upperarm_l')[2] = wide - 0.5; at('upperarm_r')[2] = 0.5 - wide; // wide hips hold the arms further out, and small children do so anyway
-    at('lowerarm_l')[0] = at('lowerarm_r')[0] = 0.42;
-    at('thigh_l')[2] = -0.06; at('thigh_r')[2] = 0.06; at('foot_l')[2] = 0.06; at('foot_r')[2] = -0.06;
-    if (motion === 'walk') {
-      const p = t * Math.PI * 2 * 0.85, s = Math.sin(p), c = Math.cos(p);
-      at('thigh_l')[0] = -0.44 * s; at('thigh_r')[0] = 0.44 * s;
-      at('calf_l')[0] = 0.06 + 0.85 * Math.max(0, c) ** 2; at('calf_r')[0] = 0.06 + 0.85 * Math.max(0, -c) ** 2;
-      at('foot_l')[0] = 0.22 * s - 0.1 * Math.max(0, c); at('foot_r')[0] = -0.22 * s - 0.1 * Math.max(0, -c);
-      at('upperarm_l')[0] = 0.4 * s; at('upperarm_r')[0] = -0.4 * s; at('lowerarm_l')[0] = at('lowerarm_r')[0] = 0.2;
-      at('pelvis')[1] = 0.1 * s; at('spine_03')[1] = -0.18 * s; at('head')[1] = 0.07 * s;
-      lift = 0.013 * Math.cos(2 * p) - 0.012;
-    } else if (motion === 'turn') {
-      const T = 2.2, k = Math.floor(t / T), u = Math.min(1, (t - k * T) / 0.75), dir = k % 2 ? 1 : -1;
-      yaw = dir * (2 * u * u * (3 - 2 * u) - 1) * 0.95; at('head')[1] = dir * 0.3 * Math.sin(Math.PI * u);
-    } else {
-      const s = Math.sin(t * 0.9);
-      at('spine_02')[2] = 0.012 * s; at('head')[2] = -0.02 * s; at('head')[1] = 0.05 * Math.sin(t * 0.37);
+  /** Belly fat is a weight on a soft spring: when the trunk speeds up or stops, it arrives late and wobbles out. Nothing moves on a lean body. */
+  jiggle(dt) {
+    const loose = Math.min(1, Math.max(0, (this.kg / (this.cm / 100) ** 2 / usual(this.values.sex, this.values.age).bmi - 1.08) / 0.4)); this.root.updateMatrixWorld(true);
+    for (const b of [this.belly, this.cheeks]) {
+    const bone = this.bones[this.B[b.bone]], now = bone.localToWorld(new THREE.Vector3(0, 0, 0.1)); if (!b.was || now.distanceTo(b.was) > 0.1) { b.was = now; b.go.set(0, 0, 0); continue; }
+    const go = now.clone().sub(b.was).divideScalar(dt), push = go.clone().sub(b.go).divideScalar(dt).clampLength(0, 12); b.was = now; b.go = go;
+    push.applyQuaternion(bone.getWorldQuaternion(new THREE.Quaternion()).invert()); const w = 2 * Math.PI * b.hz;
+    for (let c = 0; c < 3; c++) {
+      let v = b.vel.getComponent(c), x = b.off.getComponent(c); v += (-push.getComponent(c) * b.give[c] * loose - w * w * x - 2 * 0.2 * w * v) * dt; x = Math.min(b.most, Math.max(-b.most, x + v * dt));
+      b.vel.setComponent(c, v); b.off.setComponent(c, x); this.#morph(b.name + c, x);
     }
-    const k = 0.13, zero = [0, 0, 0];
-    for (const b of this.bones) { const r = b.rotation, q = g[b.name] || zero; r.set(r.x + (q[0] - r.x) * k, r.y + (q[1] - r.y) * k, r.z + (q[2] - r.z) * k); }
-    this.root.rotation.y += (yaw - this.root.rotation.y) * k;
-    this.root.position.y += (lift - this.low * this.sy - this.root.position.y) * k;
+    }
+  }
+
+  /** Move on by dt seconds: breathing, the chosen movement (see motion.js) and the face. */
+  move(dt, motion, rate) {
+    this.setBreath(this.mover.tick(dt, motion, { rate, hard: this.mood.name === 'breathless' ? 1 : 0 }));
+    this.express(dt); this.jiggle(dt);
   }
 
   /** Move an A-pose point to where the body has it now. */
@@ -308,11 +316,17 @@ export class Body {
     const all = [...this.prims, this.guard()];
     const old = c.prev; c.prev = c.cur; c.cur = old || new Float64Array(c.n * 8);
     c.group = all.map((p) => p.group);
-    const e = this.root.matrixWorld.elements, l = Math.hypot(e[0], e[1], e[2]); c.left = [e[0] / l, e[1] / l, e[2] / l]; // towards the patient's left
     all.forEach((p, i) => {
       const bw = { idx: [p.bone], w: [1] };
       this.place(bw, ...p.a, c.cur, i * 8); c.cur[i * 8 + 3] = p.ra * r;
       this.place(bw, ...p.b, c.cur, i * 8 + 4); c.cur[i * 8 + 7] = p.rb * r;
+    });
+    // For each arm part: the direction away from the trunk or thigh it is nearest to. Cloth is only ever pressed the other way.
+    const spot = (n) => new THREE.Vector3().setFromMatrixPosition(this.bones[this.B[n]].matrixWorld), lines = [['pelvis', 'neck_01'], ['thigh_l', 'calf_l'], ['thigh_r', 'calf_r']].map(([a, b]) => new THREE.Line3(spot(a), spot(b)));
+    const m = new THREE.Vector3(), q = new THREE.Vector3(), best = new THREE.Vector3(); c.away ||= new Float64Array(c.n * 3);
+    all.forEach((p, i) => {
+      if (!(p.group & (ARM_L | ARM_R))) return; const o = i * 8, v = c.cur; m.set((v[o] + v[o + 4]) / 2, (v[o + 1] + v[o + 5]) / 2, (v[o + 2] + v[o + 6]) / 2); let d = Infinity;
+      lines.forEach((l, k) => { l.closestPointToPoint(m, true, q); const e = m.distanceTo(q) + (k ? 0.04 : 0); if (e < d) { d = e; best.copy(m).sub(q); } }); best.normalize().toArray(c.away, i * 3);
     });
   }
 
@@ -331,12 +345,12 @@ export class Body {
   }
 
   /** Mark skin under clothing, 0 to 1. It is still drawn, but a little smaller and further back, so it can never poke through. */
-  cover(fn) {
+  cover(fn, onHead = null) {
     const m = this.mesh.geometry.attributes.aMask, p = this.mesh.geometry.attributes.position;
     const { skinIndex: who, skinWeight: w } = this.mesh.geometry.attributes, head = this.B.head;
     for (let i = 0; i < this.skinCount; i++) {
       let own = 0; for (let k = 0; k < 4; k++) if (who.getComponent(i, k) === head) own += w.getComponent(i, k); // never the face: a toddler's chin rests on the collar
-      m.setZ(i, own > 0.3 ? 0 : fn(p.getX(i), p.getY(i), p.getZ(i)));
+      m.setZ(i, own > 0.3 ? (onHead ? onHead(p.getX(i), p.getY(i), p.getZ(i)) : 0) : fn(p.getX(i), p.getY(i), p.getZ(i)));
     }
     m.needsUpdate = true;
   }

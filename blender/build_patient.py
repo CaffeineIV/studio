@@ -47,7 +47,7 @@ DETAIL = {
     "diamond": [("head/head-diamond", 1)], "heart": [("head/head-invertedtriangular", 1)], "pear": [("head/head-triangular", 1)],
     # finer parts
     "length-": [("head/head-scale-vert-decr", 0.6)], "length+": [("head/head-scale-vert-incr", 0.6)],
-    "forehead-": [("forehead/forehead-scale-vert-decr", 0.8), ("forehead/forehead-trans-backward", 0.5)], "forehead+": [("forehead/forehead-scale-vert-incr", 0.8), ("forehead/forehead-trans-forward", 0.5)],
+    "forehead-": [("forehead/forehead-scale-vert-decr", 1.5), ("forehead/forehead-trans-backward", 0.5)], "forehead+": [("forehead/forehead-scale-vert-incr", 1.6), ("forehead/forehead-trans-forward", 0.5)],
     "brow-": [("eyebrows/eyebrows-trans-up", 0.7), ("eyebrows/eyebrows-trans-backward", 0.6)], "brow+": [("eyebrows/eyebrows-trans-down", 0.7), ("eyebrows/eyebrows-trans-forward", 0.8)],
     "gap-": both("eyes/*-eye-trans-in", 0.6), "gap+": both("eyes/*-eye-trans-out", 0.6),
     "tilt-": both("eyes/*-eye-corner2-down", 0.8), "tilt+": both("eyes/*-eye-corner2-up", 0.8),
@@ -72,8 +72,16 @@ EXPRESSION = {
     "cough": face(eye_SIDE_closure=0.95, eyebrows_SIDE_down=1, mouth_open=0.75, nose_compression=0.7, neck_platysma=1),
     "smile": face(mouth_corner_puller=0.75, eye_SIDE_slit=0.12, eyebrows_SIDE_up=0.15),
     "blink": face(eye_SIDE_closure=1),
+    # speech and brows, used by motion.js
+    "open": face(mouth_open=0.5, mouth_part_later=0.15),
+    "wide": face(mouth_retraction=0.5, mouth_part_later=0.3),
+    "oh": face(mouth_pursing=0.55, mouth_protusion=0.45),
+    "shut": face(mouth_compression=0.6),
+    "brows": face(eyebrows_SIDE_up=0.6, eyebrows_SIDE_extern_up=0.25),
+    "worry": face(eyebrows_SIDE_inner_up=0.8),
 }
 
+assert not set(EXPRESSION) & (set(DETAIL) | set(RACES) | set(BUILD)), "an expression and a face slider share a name"
 human = HumanService.create_human(mask_helpers=False)
 HumanService.add_builtin_rig(human, "game_engine")
 mesh = human.data
